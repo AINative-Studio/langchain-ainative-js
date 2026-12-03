@@ -332,7 +332,18 @@ export class AINativeVectorStore {
       body: JSON.stringify(payload),
     });
 
-    const results = Array.isArray(data) ? data : data.results || [];
+    // ZeroDB's vectors endpoint responds with
+    // {vectors: [...], total_count: N, search_time_ms: F}. This previously read
+    // `data.results`, which that response does not contain, so the `|| []`
+    // fallback returned an empty array on every search — silently, with no
+    // error. For a LangChain retriever that means an empty context and an LLM
+    // answering from nothing, which reads as "no relevant documents" rather
+    // than as a bug.
+    //
+    // `results` is kept as a fallback so a server-side shape change cannot
+    // break this again, but `vectors` is checked first because it is what the
+    // endpoint returns today. Root cause: AINative-Studio/core#11341.
+    const results = Array.isArray(data) ? data : data.vectors || data.results || [];
 
     return results.map((item) => {
       const metadata = { ...(item.metadata || {}) };
